@@ -1853,6 +1853,97 @@
     "灯具",
     "樱桃"
    ]
+  },
+  "PlantCactusTallnut": {
+   "name": "仙人高坚果",
+   "tags": [
+    "射击",
+    "穿透",
+    "坚果",
+    "仙人掌",
+    "高坚果"
+   ]
+  },
+  "PlantDoomSquash": {
+   "name": "窝瓜毁灭菇",
+   "tags": [
+    "一次性",
+    "近战",
+    "窝瓜",
+    "毁灭",
+    "夜行"
+   ]
+  },
+  "PlantFireMelon": {
+   "name": "火瓜投手",
+   "tags": [
+    "投抛",
+    "西瓜",
+    "火"
+   ]
+  },
+  "PlantHypnoShroomDisco": {
+   "name": "舞王魅惑菇",
+   "tags": [
+    "魅惑",
+    "夜行"
+   ]
+  },
+  "PlantNutStar": {
+   "name": "坚果杨桃",
+   "tags": [
+    "射击",
+    "穿透",
+    "坚果",
+    "杨桃"
+   ]
+  },
+  "PlantPeaCola": {
+   "name": "可乐豌豆射手",
+   "tags": [
+    "射击",
+    "投抛",
+    "击退",
+    "豌豆"
+   ]
+  },
+  "PlantPeashooterSleep": {
+   "name": "贪睡豌豆",
+   "tags": [
+    "射击",
+    "豌豆"
+   ]
+  },
+  "PlantPowerShroom": {
+   "name": "异能菇",
+   "tags": [
+    "喷菇",
+    "夜行"
+   ]
+  },
+  "PlantPresentPumpkin": {
+   "name": "南瓜盒子",
+   "tags": [
+    "一次性",
+    "南瓜壳"
+   ]
+  },
+  "PlantScaredyDoom": {
+   "name": "胆小毁灭菇",
+   "tags": [
+    "一次性",
+    "毁灭",
+    "夜行"
+   ]
+  },
+  "PlantSpikeBomb": {
+   "name": "地刺樱桃炸弹",
+   "tags": [
+    "一次性",
+    "弹幕",
+    "穿透",
+    "樱桃"
+   ]
   }
  }
 }

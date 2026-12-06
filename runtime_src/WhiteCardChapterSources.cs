@@ -4,7 +4,7 @@
 //         ② 游戏解包数据，用于补齐 xlsx 之后新版本新增的白卡（按图鉴获取方式，
 //            缺失时回退 packet 的 levelSaveKey）。
 //
-// 分组来源（共 211 株）：
+// 分组来源（共 227 株）：
 //   A1     第1章       14 株
 //   A2     第2章       13 株
 //   A3     第3章       13 株
@@ -15,8 +15,9 @@
 //   A8     第8章       18 株
 //   A9     第9章       18 株
 //   A10    第10章      18 株
-//   HY     杂交乐园      11 株
-//   ON     在线关卡      46 株
+//   A11    第11章       2 株
+//   HY     杂交乐园      19 株
+//   ON     在线关卡      52 株
 //   SH     商店购买       1 株
 //   ENDLESS 无尽获取       2 株
 using System.Collections.Generic;
@@ -36,6 +37,7 @@ internal static class WhiteCardChapterSources
 		"A8|第8章|80",
 		"A9|第9章|90",
 		"A10|第10章|100",
+		"A11|第11章|110",
 		"HY|杂交乐园|200",
 		"ON|在线关卡|300",
 		"SH|商店购买|400",
@@ -256,6 +258,22 @@ internal static class WhiteCardChapterSources
 		"PlantSquashBomb|HY",  // 窝瓜炸弹
 		"PlantCabbageLeaf|HY",  // 叶子卷心菜投手
 		"PlantPresentNG|ENDLESS",  // 内鬼盒子
+		"PlantFireMelon|A11",  // 火瓜投手
+		"PlantPeashooterSleep|A11",  // 贪睡豌豆
+		"PlantCactusTallnut|HY",  // 仙人高坚果
+		"PlantCherryPlantern|HY",  // 樱桃路灯花
+		"PlantCornNut|HY",  // 玉米坚果
+		"PlantDoomSquash|HY",  // 窝瓜毁灭菇
+		"PlantHypnoMagnet|HY",  // 磁力魅惑菇
+		"PlantHypnoShroomDisco|HY",  // 舞王魅惑菇
+		"PlantNutStar|HY",  // 坚果杨桃
+		"PlantSpikeBomb|HY",  // 地刺樱桃炸弹
+		"PlantPeaCola|ON",  // 可乐豌豆射手
+		"PlantPowerShroom|ON",  // 异能菇
+		"PlantPresentPumpkin|ON",  // 南瓜盒子
+		"PlantScaredyDoom|ON",  // 胆小毁灭菇
+		"PlantWildFumeShroom|ON",  // 狂野大喷菇
+		"PlantWildPuffShroom|ON",  // 狂野小喷菇
 	};
 
 	private static Dictionary<string, string> _byKey;

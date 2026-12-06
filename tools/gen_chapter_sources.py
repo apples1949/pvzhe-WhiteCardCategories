@@ -152,6 +152,7 @@ GROUPS = OrderedDict([
     ("A8",  ("第8章", 80)),
     ("A9",  ("第9章", 90)),
     ("A10", ("第10章", 100)),
+    ("A11", ("第11章", 110)),
     ("HY",  ("杂交乐园", 200)),
     ("ON",  ("在线关卡", 300)),
     ("SH",  ("商店购买", 400)),
@@ -164,14 +165,26 @@ GROUPS = OrderedDict([
 ])
 
 
+# 0.34 人工确认的例外（原文与默认规则对不上，按图鉴语义归组）
+MANUAL_GROUP = {
+    "PlantScaredyDoom": "ON",   # 消耗 15 颗水晶兑换（与「在线关卡奖励 消耗 N 颗水晶兑换」同义）
+    "PlantPowerShroom": "ON",   # 消耗 10 颗水晶兑换
+}
+
+
 def classify(text):
     """获取方式文本 → 组编码（2.18.0：无尽类合并为 ENDLESS；无获取方式归 A1）"""
     if not text:
         return "A1"                      # 原「初始可用」⇒ 并入第 1 章
+    # 0.34：0.34 新卡里出现「冒险模式第11章（第11章暂未开放）」「冒险模式第N章」等写法
+    m = re.search(r"冒险模式第(\d+)章", text)
+    if m:
+        ch = int(m.group(1))
+        return "A%d" % ch if 1 <= ch <= 11 else "A1"
     m = re.match(r"通关冒险模式\s*(\d+)\s*[-－]\s*(\d+)", text)
     if m:
         ch = int(m.group(1))
-        return "A%d" % ch if 1 <= ch <= 10 else "A1"
+        return "A%d" % ch if 1 <= ch <= 11 else "A1"
     if "杂交乐园" in text:
         return "HY"
     if "内鬼盒子" in text or "抽奖盒子" in text:
@@ -200,7 +213,7 @@ def classify_tres(level_key):
     m = re.match(r"Level(\d+)_", level_key)
     if m:
         ch = int(m.group(1))
-        return "A%d" % ch if 1 <= ch <= 10 else ""
+        return "A%d" % ch if 1 <= ch <= 11 else ""
     if level_key.startswith("HybridPark"):
         return "HY"
     return ""
@@ -212,7 +225,7 @@ unknown = []
 
 for key in order:                       # ① xlsx 权威部分（顺序 = 表格顺序）
     name, text = acq[key]
-    g = classify(text)
+    g = MANUAL_GROUP.get(key) or classify(text)
     rows.append((key, g, name, text))
     counts[g] += 1
     # 2.18.0：原来落「初始可用」(BA) 的现在落第 1 章，所以「需人工确认」的条件改成
@@ -225,7 +238,7 @@ extra = []
 for k, (cn, text, lv) in load_universe().items():
     if k in xlsx_keys:
         continue
-    g = classify(text) or classify_tres(lv)
+    g = MANUAL_GROUP.get(k) or classify(text) or classify_tres(lv)
     if not g:
         g = "A1"
     extra.append((k, g, cn, text or lv))
