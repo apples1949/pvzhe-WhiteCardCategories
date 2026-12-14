@@ -3,10 +3,11 @@
 
 为什么需要它：烘焙表是**生成**出来的，一旦生成脚本出错（漏行、串行、分隔符处理错），
 表现只会是"某株植物少了个标签"，肉眼极难发现。这里逐项比对：
-  · 5 大类顺序
-  · 每个大类下的标签列表（顺序也比）
+  · 大类顺序
+  · 每个大类下的标签列表（顺序也比；★2.21.0 起同一标签可属多个大类）
   · 每株植物的标签列表（含顺序）
-  · 植物标签是否都能落到 5 大类里（无游离标签）
+  · 植物标签是否都能落进某个大类（无游离标签）
+  · 每个标签都有拼音排序键，且与 tools/tag_pinyin.py 一致
 
 用法：
     python tools/verify_table_roundtrip.py
@@ -15,10 +16,14 @@
 import json
 import pathlib
 import re
+import sys
 
 BASE = pathlib.Path(__file__).resolve().parent.parent      # Mod 根目录
 CS = BASE / "runtime_src" / "WhiteCardCategoriesTable.cs"
 J = BASE / "data" / "whitecard_tags.json"
+
+sys.path.insert(0, str(BASE / "tools"))
+from tag_pinyin import TAG_PINYIN   # noqa: E402
 
 
 def main() -> int:
@@ -53,6 +58,14 @@ def main() -> int:
             if mm:
                 cs_plants[mm.group(1)] = [t for t in mm.group(2).split(",") if t]
 
+    cs_pinyin = {}
+    pm = re.search(r"PinyinLines =\s*\{(.*?)\n\t\};", src, re.S)
+    if pm:
+        for line in pm.group(1).splitlines():
+            mm = re.match(r'\s*"([^|]+)\|([^"]*)",', line)
+            if mm:
+                cs_pinyin[mm.group(1)] = mm.group(2)
+
     # ── 比对
     if cs_order != data["groupOrder"]:
         fails.append("大类顺序不一致: C#={} vs 表格={}".format(cs_order, data["groupOrder"]))
@@ -85,10 +98,24 @@ def main() -> int:
     if stray:
         fails.append("植物标签里有不在 5 大类里的: " + str(sorted(stray)))
 
+    # ── 拼音键（2.21.0 新增）
+    if not cs_pinyin:
+        fails.append("C# 表里解析不出 PinyinLines（「按拼音首字母排序」会失效）")
+    for t in sorted(all_tags | {"其他"}):
+        if t not in cs_pinyin:
+            fails.append("标签缺少拼音: " + t)
+        elif cs_pinyin[t] != TAG_PINYIN.get(t):
+            fails.append("标签拼音不一致 {}: C#={} tools={}".format(t, cs_pinyin[t], TAG_PINYIN.get(t)))
+
+    multi = [t for t in sorted(all_tags) if sum(1 for g in cs_groups.values() if t in g) > 1]
+
     # ── 报告
     print("=== 回环校验（C# 表 vs 表格数据）===")
     print("  C# 大类数       :", len(cs_order))
     print("  C# 标签总数     :", sum(len(v) for v in cs_groups.values()))
+    print("  C# 唯一标签数   :", len(all_tags))
+    print("  C# 跨大类标签   :", len(multi), "->", "、".join(multi))
+    print("  C# 拼音键       :", len(cs_pinyin))
     print("  C# 植物数       :", len(cs_plants))
     print("  表格植物数      :", len(data["plants"]))
     print("  标签不一致的植物:", diff)

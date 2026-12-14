@@ -72,6 +72,10 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 		private bool _defaultApplied;
 		private int _lastFollowFont = -1;
 
+		/// <summary>★ v2.21.0：「标签按拼音首字母排序」开关（mod.json → 配置页「显示」组，默认开）。</summary>
+		private const string KSortPinyin = "sortTagsByPinyin";
+		private bool _sortPinyin = true;
+
 	/// <summary>★ v2.13：两个「是否显示分类按钮」开关（mod.json → 配置页）。</summary>
 	private const string KShowBattle = "showInBattleSelect";
 	private const string KShowAlmanac = "showInAlmanac";
@@ -179,10 +183,30 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 			ReadFollowFontSetting(_context);
 			ReadDefaultCategorySetting(_context);
 			ReadShowSwitches(_context);
+			bool oldSort = _sortPinyin;
+			ReadSortPinyinSetting(_context);
 			try { ApplyShowSwitches(); } catch { }
+			// ★ v2.21.0：排序方式变了 ⇒ 面板里的标签顺序要跟着变（回到第一级重排）
+			if (oldSort != _sortPinyin) { try { RebuildAllPanels(); } catch { } }
 			Log("配置已更新，已重读（_defaultCat=" + (_defaultCat == "" ? "不分类" : _defaultCat) + "，字号=" + _fontSize + "）。");
 		}
 		catch { }
+	}
+
+	/// <summary>★ v2.21.0：三个界面（选卡 / 编辑卡池 / 图鉴）里已建好的面板按新设置重排。</summary>
+	private void RebuildAllPanels()
+	{
+		foreach (Target t in new[] { _game, _editor, _almanac })
+		{
+			try
+			{
+				if (t != null && t.Dropdown != null && GodotObject.IsInstanceValid(t.Dropdown))
+				{
+					RebuildDropdown(t);
+				}
+			}
+			catch { }
+		}
 	}
 
 	/// <summary>★ v2.13：读两个「是否显示分类按钮」开关（bool，默认都开）。</summary>
@@ -195,6 +219,12 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 			_showAlmanac = ReadBoolSetting(context, KShowAlmanac, true);
 		}
 		catch { }
+	}
+
+	/// <summary>★ v2.21.0：读「标签按拼音首字母排序」开关（bool，默认开）。</summary>
+	private void ReadSortPinyinSetting(XWModRuntimeContext context)
+	{
+		_sortPinyin = ReadBoolSetting(context, KSortPinyin, true);
 	}
 
 	/// <summary>从 Mod 配置里取一个 bool（兼容 bool / string / JsonElement 三种存法）。</summary>
@@ -231,6 +261,7 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 			ReadFollowFontSetting(context);   // 是否跟随分类页字号
 			ReadDefaultCategorySetting(context);   // 默认显示的分类
 			ReadShowSwitches(context);   // ★ v2.13：两个显示开关
+			ReadSortPinyinSetting(context);   // ★ v2.21.0：标签是否按拼音排序
 			// ★ v2.9.5：订阅配置变化（此前从未订阅 ⇒ 改配置后要重启才生效）
 			try
 			{
@@ -497,6 +528,64 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 			string rest = line.Substring(bar + 1);
 			_baked[key] = rest.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
 		}
+	}
+
+	// ════════════════════════════════════════════════════════════
+	//  ★ v2.21.0 标签排序（按拼音首字母 A→Z）
+	//
+	//  拼音键在构建期烘焙进 WhiteCardCategoriesTable.PinyinLines（"标签|pinyin"），
+	//  运行时只做一次字符串比较 —— 不在游戏里查拼音表/调文化排序，
+	//  这样同一版本的包在任何机器、任何系统语言下顺序都一致。
+	//
+	//  表外标签（游戏更新/其它 Mod 新增白卡被 WhiteCardAutoTagger 判出的标签）
+	//  没有拼音键 ⇒ 用标签原文兜底：ASCII 拼音串永远排在中文之前，
+	//  所以这些标签会稳定地排在最后，不会插到已排序标签中间。
+	// ════════════════════════════════════════════════════════════
+
+	/// <summary>标签 → 拼音排序键（只建一次）。</summary>
+	private static Dictionary<string, string> _pinyin;
+
+	private static void EnsurePinyin()
+	{
+		if (_pinyin != null)
+		{
+			return;
+		}
+		_pinyin = new Dictionary<string, string>();
+		foreach (string line in WhiteCardCategoriesTable.PinyinLines)
+		{
+			int bar = line.IndexOf('|');
+			if (bar <= 0)
+			{
+				continue;
+			}
+			_pinyin[line.Substring(0, bar)] = line.Substring(bar + 1);
+		}
+	}
+
+	/// <summary>取标签的排序键（查不到拼音时退回标签原文）。</summary>
+	private static string SortKeyOf(string tag)
+	{
+		EnsurePinyin();
+		return _pinyin.TryGetValue(tag, out string py) && !string.IsNullOrEmpty(py) ? py : tag;
+	}
+
+	/// <summary>标签排序比较：先比拼音，拼音相同再比原文（保证稳定、可预期）。</summary>
+	private static int CompareTagByPinyin(string a, string b)
+	{
+		int c = string.CompareOrdinal(SortKeyOf(a), SortKeyOf(b));
+		return c != 0 ? c : string.CompareOrdinal(a, b);
+	}
+
+	/// <summary>按当前设置排出要显示的标签顺序（关闭排序时原样返回表格顺序）。</summary>
+	private List<string> OrderedTags(IEnumerable<string> tags)
+	{
+		var list = new List<string>(tags ?? new string[0]);
+		if (_sortPinyin)
+		{
+			list.Sort(CompareTagByPinyin);
+		}
+		return list;
 	}
 
 	/// <summary>
@@ -1272,6 +1361,7 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 			FillGrid(grid, items, cols: 2);
 			Resize(t, items.Count, 2);
 			AddFontRow(t);      // ★ 第一级末尾追加一行「字号」选择
+			AddSortRow(t);      // ★ v2.21.0：再追加一行「排序」快捷切换（与配置页同一份设置）
 		}
 		catch { }
 	}
@@ -1371,6 +1461,100 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 		catch { }
 	}
 
+	/// <summary>把按钮标成「当前选中」的绿色高亮样式（字号行 / 排序行共用）。</summary>
+	private static void MarkSelected(Button b)
+	{
+		try
+		{
+			if (b == null || !GodotObject.IsInstanceValid(b))
+			{
+				return;
+			}
+			StyleBoxFlat cur = new StyleBoxFlat();
+			cur.BgColor = new Color(0.42f, 0.72f, 0.36f, 1f);
+			cur.BorderColor = new Color(0.18f, 0.40f, 0.14f, 1f);
+			cur.SetBorderWidthAll(2);
+			cur.SetCornerRadiusAll(6);
+			cur.ContentMarginTop = 7f;
+			cur.ContentMarginBottom = 7f;
+			cur.ContentMarginLeft = 10f;
+			cur.ContentMarginRight = 10f;
+			b.AddThemeStyleboxOverride("normal", cur);
+			b.AddThemeStyleboxOverride("hover", cur);
+			b.AddThemeStyleboxOverride("pressed", cur);
+			b.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f));
+		}
+		catch { }
+	}
+
+	/// <summary>
+	/// ★ v2.21.0：第一级面板底部「排序」行 —— 拼音 A→Z / 表格顺序 两选一。
+	/// 与「字号」行同理：点一下立即重排并**写回宿主配置**（键 sortTagsByPinyin），
+	/// 与配置页那一项是同一份设置，两边始终一致。
+	/// </summary>
+	private void AddSortRow(Target t)
+	{
+		try
+		{
+			Node box = t?.Dropdown?.GetNodeOrNull("WCC_Box");
+			if (box == null || !GodotObject.IsInstanceValid(box))
+			{
+				return;
+			}
+			HBoxContainer row = new HBoxContainer();
+			row.Name = "WCC_SortRow";
+			row.AddThemeConstantOverride("separation", 6);
+			row.Alignment = BoxContainer.AlignmentMode.Center;
+
+			Label lb = new Label();
+			lb.Text = "排序";
+			lb.AddThemeFontSizeOverride("font_size", 16);
+			lb.AddThemeColorOverride("font_color", new Color(0.92f, 0.88f, 0.76f));
+			row.AddChild(lb);
+
+			Button bp = MakeButton("拼音 A→Z");
+			bp.AddThemeFontSizeOverride("font_size", 16);
+			if (_sortPinyin) { MarkSelected(bp); }
+			bp.Pressed += () => SetSortPinyin(t, true);
+			row.AddChild(bp);
+
+			Button bt = MakeButton("表格顺序");
+			bt.AddThemeFontSizeOverride("font_size", 16);
+			if (!_sortPinyin) { MarkSelected(bt); }
+			bt.Pressed += () => SetSortPinyin(t, false);
+			row.AddChild(bt);
+
+			box.AddChild(row);
+			t.PlaceFrames = 3;      // 面板高度变了 ⇒ 重新贴位
+		}
+		catch { }
+	}
+
+	/// <summary>切换排序方式：记住 + 写宿主配置 + 立即重排面板。</summary>
+	private void SetSortPinyin(Target t, bool byPinyin)
+	{
+		try
+		{
+			if (byPinyin == _sortPinyin)
+			{
+				return;
+			}
+			_sortPinyin = byPinyin;
+			try { TrySaveHostSetting(KSortPinyin, byPinyin); } catch { }
+			Log("标签排序 -> " + (byPinyin ? "拼音 A→Z" : "表格顺序"));
+			RebuildDropdown(t);
+			// 另一个界面（选卡 / 图鉴）的面板也按新顺序重建，避免两处表现不一致
+			foreach (Target o in new[] { _game, _editor, _almanac })
+			{
+				if (!ReferenceEquals(o, t) && o.Dropdown != null && GodotObject.IsInstanceValid(o.Dropdown))
+				{
+					try { RebuildDropdown(o); } catch { }
+				}
+			}
+		}
+		catch (Exception ex) { Log("切换排序失败（已吞）：" + ex.Message); }
+	}
+
 	/// <summary>
 	/// 在**第一级**面板底部加一行字号选择（16/18/20/22/24/26）。
 	/// 放在网格外的 VBox 里（单独一行），当前字号用高亮底色标出。
@@ -1404,20 +1588,7 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 				b.AddThemeFontSizeOverride("font_size", 16);
 				if (size == _fontSize)
 				{
-					// 当前字号：换成醒目的高亮底色，一眼能看出选中的是哪个
-					StyleBoxFlat cur = new StyleBoxFlat();
-					cur.BgColor = new Color(0.42f, 0.72f, 0.36f, 1f);
-					cur.BorderColor = new Color(0.18f, 0.40f, 0.14f, 1f);
-					cur.SetBorderWidthAll(2);
-					cur.SetCornerRadiusAll(6);
-					cur.ContentMarginTop = 7f;
-					cur.ContentMarginBottom = 7f;
-					cur.ContentMarginLeft = 10f;
-					cur.ContentMarginRight = 10f;
-					b.AddThemeStyleboxOverride("normal", cur);
-					b.AddThemeStyleboxOverride("hover", cur);
-					b.AddThemeStyleboxOverride("pressed", cur);
-					b.AddThemeColorOverride("font_color", new Color(1f, 1f, 1f));
+					MarkSelected(b);   // 当前字号：醒目高亮，一眼能看出选中的是哪个
 				}
 				b.Pressed += () => SetFontSize(t, size);
 				row.AddChild(b);
@@ -1475,6 +1646,28 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 		return false;
 	}
 
+	/// <summary>
+	/// 把一项设置写进**宿主配置**（键与类型必须和 mod.json 声明一致：
+	/// bool 键传 bool、enum 键传 strings 里的字符串）。
+	/// 与 <see cref="TrySaveHostFontSize"/> 同一套限制：enum 传错类型会整批不落盘。
+	/// </summary>
+	private bool TrySaveHostSetting(string key, object value)
+	{
+		try
+		{
+			if (_context?.Settings == null) { return false; }
+			var changes = new System.Collections.Generic.Dictionary<string, object>(1);
+			changes[key] = value;
+			if (_context.Settings.TrySave(changes, out XWModSettingsSaveResult result))
+			{
+				return true;
+			}
+			Log("宿主配置保存 " + key + " 失败（" + value + "）：" + (result == null ? "无消息" : result.Message));
+		}
+		catch (Exception ex) { Log("宿主配置保存 " + key + " 异常（已吞）：" + ex.Message); }
+		return false;
+	}
+
 	/// <summary>第二级（某个大类）：该大类下的标签；首行「← 返回」回第一级。</summary>
 	private void ShowTagsOf(Target t, string group)
 	{
@@ -1492,7 +1685,7 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 			}
 			SetBack(t, "← 返回", () => RebuildDropdown(t));
 			var items = new List<(string Text, Action Act)>();
-			foreach (string tg in tags)
+			foreach (string tg in OrderedTags(tags))
 			{
 				string tag = tg;
 				items.Add((tag, () => OnCategoryClicked(t, tag)));
@@ -1529,6 +1722,10 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 			{
 				items.Add(("✕ 取消筛选", () => ClearAlmanacFilter(t)));
 			}
+			// ★ v2.21.0：一个标签可能同时属于多个大类 ⇒ 先按出现顺序**去重**，
+			//   再按当前设置排序（否则「坚果」「辣椒」这类跨类标签会在这页重复出现两次）。
+			var seenTags = new HashSet<string>(StringComparer.Ordinal);
+			var allTags = new List<string>();
 			foreach (string grp in WhiteCardCategoriesTable.GroupOrder)
 			{
 				if (!t.GroupTags.TryGetValue(grp, out List<string> tags) || tags.Count == 0)
@@ -1537,9 +1734,13 @@ public sealed class WhiteCardCategoriesEntry : IXWModRuntimeEntry
 				}
 				foreach (string tg in tags)
 				{
-					string tag = tg;
-					items.Add((tag, () => OnCategoryClicked(t, tag)));
+					if (seenTags.Add(tg)) { allTags.Add(tg); }
 				}
+			}
+			foreach (string tg in OrderedTags(allTags))
+			{
+				string tag = tg;
+				items.Add((tag, () => OnCategoryClicked(t, tag)));
 			}
 			// ★ 列数**按视口自适应**（不写死）：
 			//   先给 6 列（够紧凑），再按视口**宽度**上限收窄；
